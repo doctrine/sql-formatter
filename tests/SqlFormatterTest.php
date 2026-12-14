@@ -148,6 +148,18 @@ final class SqlFormatterTest extends TestCase
         return self::fileDataProvider('format.txt');
     }
 
+    public function testSetColumnType(): void
+    {
+        $this->testFormat(
+            "ALTER TABLE t ADD COLUMN flags SET('a','b')",
+            "ALTER TABLE\n  t\nADD\n  COLUMN flags SET('a', 'b')",
+        );
+        $this->testFormat(
+            'UPDATE t SET (a,b) = (1,2)',
+            "UPDATE\n  t\nSET\n  (a, b) = (1, 2)",
+        );
+    }
+
     public function testFormatLongConcat(): void
     {
         $sqlParts = [];
