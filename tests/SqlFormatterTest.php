@@ -148,6 +148,18 @@ final class SqlFormatterTest extends TestCase
         return self::fileDataProvider('format.txt');
     }
 
+    public function testBetweenPredicate(): void
+    {
+        $this->testFormat(
+            'WHERE x BETWEEN 1 AND 2 AND y NOT BETWEEN 3 AND 4',
+            "WHERE\n  x BETWEEN 1 AND 2\n  AND y NOT BETWEEN 3 AND 4",
+        );
+        $this->testFormat(
+            'WHERE x BETWEEN CASE WHEN a AND b THEN 1 ELSE 2 END AND 5 AND z',
+            "WHERE\n  x BETWEEN CASE WHEN a\n  AND b THEN\n    1\n  ELSE\n    2\n  END AND 5\n  AND z",
+        );
+    }
+
     public function testFormatLongConcat(): void
     {
         $sqlParts = [];
