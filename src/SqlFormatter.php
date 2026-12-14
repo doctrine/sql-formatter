@@ -66,6 +66,8 @@ final class SqlFormatter
         $inlineCount           = 0;
         $inlineIndented        = false;
         $clauseLimit           = false;
+        $betweenAtLevel        = [];
+        $expressionDepth       = 0;
 
         $appendNewLineIfNotAddedFx  = static function () use (&$addedNewline, &$return, $tab, &$indentLevel): void {
             // Add a newline if not already added
@@ -103,6 +105,15 @@ final class SqlFormatter
             $tokenValueUpper        = strtoupper($token->value());
             if ($prevNotWhitespaceToken !== null && $prevNotWhitespaceToken->value() === '.') {
                 $tokenValueUpper = false;
+            }
+
+            // An AND inside a lower bound's subquery or CASE belongs to that expression.
+            if ($betweenAtLevel !== []) {
+                if ($tokenValueUpper === '(' || $tokenValueUpper === 'CASE') {
+                    $expressionDepth++;
+                } elseif ($tokenValueUpper === ')' || $tokenValueUpper === 'END') {
+                    $expressionDepth--;
+                }
             }
 
             $highlighted = $this->highlighter->highlightToken(
@@ -283,6 +294,9 @@ final class SqlFormatter
                     $clauseLimit = true;
                 }
             } elseif ($token->value() === ';') {
+                $betweenAtLevel  = [];
+                $expressionDepth = 0;
+
                 // If the last indent type was special, decrease the special indent for this round
                 if (end($indentTypes) === self::INDENT_TYPE_SPECIAL) {
                     $decreaseIndentationLevelFx();
@@ -331,6 +345,14 @@ final class SqlFormatter
                     // All other cases of commas
                     $newline = true;
                 }
+            } elseif ($tokenValueUpper === 'BETWEEN') {
+                // Window frames keep the line break between their bounds.
+                if (! in_array(strtoupper($prevNotWhitespaceToken?->value() ?? ''), ['ROWS', 'RANGE', 'GROUPS'], true)) {
+                    $betweenAtLevel[$expressionDepth] = true;
+                }
+            } elseif ($tokenValueUpper === 'AND' && isset($betweenAtLevel[$expressionDepth])) {
+                // Only the AND separating the bounds belongs to this predicate.
+                unset($betweenAtLevel[$expressionDepth]);
             } elseif ($token->isOfType(Token::TOKEN_TYPE_RESERVED_NEWLINE)) {
                 // Newline reserved words start a new line
 
