@@ -48,6 +48,35 @@ final class SqlFormatterTest extends TestCase
         $this->assertSame($html, $formatter->format($sql));
     }
 
+    public function testLongCreateTableFormatsOneColumnPerLine(): void
+    {
+        $formatter = new SqlFormatter(new NullHighlighter());
+
+        $this->assertSame(
+            <<<'SQL'
+CREATE TABLE inventory (
+  id INTEGER PRIMARY KEY,
+  stock INTEGER,
+  note TEXT
+)
+SQL,
+            $formatter->format('CREATE TABLE inventory (id INTEGER PRIMARY KEY, stock INTEGER, note TEXT)'),
+        );
+
+        $this->assertSame(
+            <<<'SQL'
+CREATE TEMP TABLE IF NOT EXISTS
+/* schema */
+main."inventory" (
+  id INTEGER PRIMARY KEY,
+  stock INTEGER,
+  note TEXT
+)
+SQL,
+            $formatter->format('CREATE TEMP TABLE IF NOT EXISTS /* schema */ main."inventory" (id INTEGER PRIMARY KEY, stock INTEGER, note TEXT)'),
+        );
+    }
+
     #[DataProvider('highlightData')]
     public function testHighlight(string $sql, string $html): void
     {
