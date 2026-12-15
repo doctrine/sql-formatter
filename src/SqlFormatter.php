@@ -224,9 +224,13 @@ final class SqlFormatter
                 }
 
                 if ($inlineParentheses && $length > 30) {
-                    $increaseBlockIndent = true;
-                    $inlineIndented      = true;
-                    $newline             = true;
+                    if ($this->followsCreateTableName($cursor)) {
+                        $inlineParentheses = false;
+                    } else {
+                        $increaseBlockIndent = true;
+                        $inlineIndented      = true;
+                        $newline             = true;
+                    }
                 }
 
                 // Take out the preceding space unless there was whitespace there in the original query
@@ -406,6 +410,65 @@ final class SqlFormatter
         $return = trim(str_replace($tab, $indentString, $return));
 
         return $this->highlighter->output($return);
+    }
+
+    private function followsCreateTableName(Cursor $cursor): bool
+    {
+        $header = $cursor->subCursor();
+
+        // Walk back over the possibly schema-qualified table name.
+        do {
+            $name = $this->previousHeaderToken($header);
+            if (
+                $name === null || ! $name->isOfType(
+                    Token::TOKEN_TYPE_WORD,
+                    Token::TOKEN_TYPE_QUOTE,
+                    Token::TOKEN_TYPE_BACKTICK_QUOTE,
+                    Token::TOKEN_TYPE_RESERVED,
+                )
+            ) {
+                return false;
+            }
+
+            $keyword = $this->previousHeaderKeyword($header);
+        } while ($keyword === '.');
+
+        if ($keyword === 'EXISTS') {
+            if ($this->previousHeaderKeyword($header) !== 'NOT' || $this->previousHeaderKeyword($header) !== 'IF') {
+                return false;
+            }
+
+            $keyword = $this->previousHeaderKeyword($header);
+        }
+
+        if ($keyword !== 'TABLE') {
+            return false;
+        }
+
+        $keyword = $this->previousHeaderKeyword($header);
+        if (in_array($keyword, ['TEMP', 'TEMPORARY', 'UNLOGGED'], true)) {
+            $keyword = $this->previousHeaderKeyword($header);
+        }
+
+        return $keyword === 'CREATE';
+    }
+
+    /** @phpstan-impure */
+    private function previousHeaderKeyword(Cursor $cursor): string
+    {
+        $token = $this->previousHeaderToken($cursor);
+
+        return $token !== null ? strtoupper($token->value()) : '';
+    }
+
+    /** @phpstan-impure */
+    private function previousHeaderToken(Cursor $cursor): Token|null
+    {
+        do {
+            $token = $cursor->previous(Token::TOKEN_TYPE_WHITESPACE);
+        } while ($token !== null && $token->isOfType(Token::TOKEN_TYPE_COMMENT, Token::TOKEN_TYPE_BLOCK_COMMENT));
+
+        return $token;
     }
 
     /**
